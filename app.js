@@ -145,38 +145,74 @@
     else fxAnimating = false;
   }
 
-  // Audio Synth
+  // Audio Player + Gain Booster (makes 1s correct clip loud & punchy) + Victory Synth
   let audioCtx = null;
+  let boostWired = false;
+  const clipCorrect = new Audio('sounds/correct.m4a');
+  const clipWrong = new Audio('sounds/wrong.m4a');
+  clipCorrect.preload = 'auto';
+  clipWrong.preload = 'auto';
+
+  function ensureAudioCtx() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (!boostWired) {
+      boostWired = true;
+      try {
+        const src = audioCtx.createMediaElementSource(clipCorrect);
+        const gainNode = audioCtx.createGain();
+        gainNode.gain.value = 4.2;
+        const limiter = audioCtx.createDynamicsCompressor();
+        limiter.threshold.value = -6;
+        limiter.knee.value = 12;
+        limiter.ratio.value = 12;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.15;
+        src.connect(gainNode);
+        gainNode.connect(limiter);
+        limiter.connect(audioCtx.destination);
+      } catch {
+        // Fallback to native audio playback if Web Audio routing is restricted
+      }
+    }
+    return audioCtx;
+  }
+
+  function stopClips() {
+    [clipCorrect, clipWrong].forEach((a) => {
+      try {
+        a.pause();
+        a.currentTime = 0;
+      } catch {
+        // Ignore
+      }
+    });
+  }
+
   function sfx(type) {
     if (!state.sound) return;
+    ensureAudioCtx();
+    if (type === 'hit' || type === 'miss') {
+      stopClips();
+      const clip = type === 'hit' ? clipCorrect : clipWrong;
+      clip.volume = 1.0;
+      clip.play().catch(() => {});
+      return;
+    }
     try {
-      if (!audioCtx) {
-        const Ctx = window.AudioContext || window.webkitAudioContext;
-        if (!Ctx) return;
-        audioCtx = new Ctx();
-      }
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const t = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
+      const ctx = audioCtx;
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
       osc.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(ctx.destination);
 
-      if (type === 'hit') {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(540, t);
-        osc.frequency.exponentialRampToValueAtTime(920, t + 0.11);
-        gain.gain.setValueAtTime(0.11, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-        osc.start(t); osc.stop(t + 0.21);
-      } else if (type === 'miss') {
-        osc.type = 'sawtooth';
-        osc.frequency.setValueAtTime(200, t);
-        osc.frequency.exponentialRampToValueAtTime(110, t + 0.2);
-        gain.gain.setValueAtTime(0.09, t);
-        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.23);
-        osc.start(t); osc.stop(t + 0.24);
-      } else if (type === 'victory') {
+      if (type === 'victory') {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(523.25, t);
         osc.frequency.setValueAtTime(659.25, t + 0.08);
