@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slide Slayers — Pathology Arcade</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="fxCanvas" class="fx-canvas"></canvas>
+  <div class="grid-bg"></div>
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+
+  <header class="topbar">
+    <div class="brand" id="homeBtn" role="button" tabindex="0">
+      <div class="brand-emblem">🔬</div>
+      <h1>SLIDE SLAYERS</h1>
+    </div>
+
+    <div class="hud">
+      <div class="hud-chip">
+        <span class="chip-tag" id="rankTitle">Coffee-Deprived MS3</span>
+        <strong id="xpVal">0 XP</strong>
+      </div>
+      <div class="hud-chip" id="streakChip">
+        <span>🔥</span>
+        <strong id="streakVal">0</strong>
+        <span class="mult-pill" id="multVal">1x</span>
+      </div>
+      <div class="hud-chip">
+        <span>🧠</span>
+        <strong id="masteryPct">0%</strong>
+      </div>
+      <button class="icon-btn" id="soundBtn" title="Sound">🔊</button>
+      <button class="icon-btn" id="themeBtn" title="Theme">☀️</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- DASHBOARD -->
+    <section id="dashView" class="view active">
+      <div class="hero">
+        <div class="hero-main">
+          <div class="eyebrow">78 CASES • ZERO MERCY</div>
+          <h2>Slay the Slides.<br />Survive Grand Rounds.</h2>
+          <div class="hero-btns">
+            <button class="btn btn-neon btn-lg" id="smartPlayBtn">⚔️ Boss Rush</button>
+            <button class="btn btn-blitz btn-lg" id="quickBlitzBtn">⚡ 60s Blitz</button>
+            <button class="btn btn-rescue btn-lg hidden" id="rescueBtn">🚑 Revenge (<span id="missedCount">0</span>)</button>
+          </div>
+        </div>
+
+        <div class="hero-radar">
+          <div class="ring-box">
+            <svg width="136" height="136" viewBox="0 0 136 136">
+              <circle class="ring-track" cx="68" cy="68" r="54" />
+              <circle class="ring-fill" id="ringFill" cx="68" cy="68" r="54" />
+            </svg>
+            <div class="ring-label">
+              <strong id="ringNum">0/78</strong>
+              <span>Slain</span>
+            </div>
+          </div>
+          <div class="kpi-row">
+            <div><strong id="bestStreakEl">0</strong><span>Streak</span></div>
+            <div><strong id="bossKillsEl">0/5</strong><span>Bosses</span></div>
+            <div><strong id="casesSolvedEl">0</strong><span>Runs</span></div>
+          </div>
+        </div>
+      </div>
+
+      <section class="block">
+        <div class="wards-grid" id="wardsGrid"></div>
+      </section>
+
+      <section class="block">
+        <div class="modes-grid">
+          <button class="arena-card" data-mode="boss">
+            <div class="ac-top"><span>⚔️</span><span class="ac-badge">BOSS FIGHT</span></div>
+            <h4>Boss Rush</h4>
+          </button>
+
+          <button class="arena-card" data-mode="blitz">
+            <div class="ac-top"><span>⚡</span><span class="ac-badge">+4s / HIT</span></div>
+            <h4>60s Blitz</h4>
+          </button>
+
+          <button class="arena-card" data-mode="detective">
+            <div class="ac-top"><span>🔍</span><span class="ac-badge">SNIPER</span></div>
+            <h4>Buzzword Hunt</h4>
+          </button>
+
+          <button class="arena-card" data-mode="survival">
+            <div class="ac-top"><span>💀</span><span class="ac-badge">1 HP</span></div>
+            <h4>Sudden Death</h4>
+          </button>
+
+          <button class="arena-card" data-mode="flash">
+            <div class="ac-top"><span>🃏</span><span class="ac-badge">SPEED FLIP</span></div>
+            <h4>Flash Slap</h4>
+          </button>
+
+          <button class="arena-card" data-mode="atlas">
+            <div class="ac-top"><span>📖</span><span class="ac-badge">78/78</span></div>
+            <h4>Cheat Vault</h4>
+          </button>
+        </div>
+      </section>
+
+      <div class="reset-row">
+        <button class="link-btn" id="resetBtn">Reset Save</button>
+      </div>
+    </section>
+
+    <!-- GAME ARENA -->
+    <section id="arenaView" class="view">
+      <div class="arena-bar">
+        <button class="btn btn-ghost" id="exitArenaBtn">← Bail</button>
+        <div class="arena-tags">
+          <span class="pill" id="modeTag">Boss Rush</span>
+          <span class="pill pill-dim" id="wardTag">All Wards</span>
+          <span class="mono-pill" id="progressTag">1 / 78</span>
+        </div>
+        <div class="arena-right" id="arenaRightHud"></div>
+      </div>
+
+      <div class="boss-panel hidden" id="bossPanel">
+        <div class="boss-stage">
+          <div class="boss-avatar" id="bossAvatar">👾</div>
+          <div class="boss-meta">
+            <div class="boss-info">
+              <span class="boss-name" id="bossName">Boss</span>
+              <span class="mono" id="bossHpText">100 / 100 HP</span>
+            </div>
+            <div class="boss-bar"><div class="boss-fill" id="bossFill"></div></div>
+            <div class="boss-taunt" id="bossTaunt">"Show me what you got, rookie."</div>
+          </div>
+          <div class="dmg-float hidden" id="dmgFloat">-100 CRIT!</div>
+        </div>
+      </div>
+
+      <div class="run-progress"><div class="run-fill" id="runFill"></div></div>
+      <div id="stageMount"></div>
+    </section>
+
+    <!-- SUMMARY -->
+    <section id="summaryView" class="view">
+      <div class="summary-box">
+        <div class="sum-icon" id="sumIcon">🏆</div>
+        <h2 id="sumHeading">Round Over!</h2>
+        <p class="muted" id="sumSub"></p>
+
+        <div class="sum-grid">
+          <div class="sum-tile"><strong id="sumAcc">0%</strong><span>Accuracy</span></div>
+          <div class="sum-tile"><strong id="sumXp">+0</strong><span>XP</span></div>
+          <div class="sum-tile"><strong id="sumStreak">0</strong><span>Max Streak</span></div>
+          <div class="sum-tile"><strong id="sumDmg">0</strong><span>Total Dmg</span></div>
+        </div>
+
+        <div id="missedSection" class="missed-sec hidden">
+          <h4>Missed Slides</h4>
+          <div id="missedList" class="missed-cards"></div>
+        </div>
+
+        <div class="sum-actions">
+          <button class="btn btn-neon" id="replayBtn">Run It Back</button>
+          <button class="btn btn-rescue hidden" id="retryWrongBtn">Slay Missed Only</button>
+          <button class="btn btn-ghost" id="sumDashBtn">Lobby</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHEAT VAULT -->
+    <section id="atlasView" class="view">
+      <div class="arena-bar">
+        <button class="btn btn-ghost" id="atlasBackBtn">← Lobby</button>
+        <div class="atlas-tools">
+          <input type="search" id="atlasSearch" class="input-box" placeholder="Search Q#, diagnosis, buzzword..." />
+          <select id="atlasWard" class="input-box"></select>
+          <select id="atlasFilter" class="input-box">
+            <option value="all">All</option>
+            <option value="missed">Missed</option>
+            <option value="unmastered">Learning</option>
+            <option value="mastered">Slain</option>
+          </select>
+        </div>
+      </div>
+      <div id="atlasList" class="atlas-list"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
