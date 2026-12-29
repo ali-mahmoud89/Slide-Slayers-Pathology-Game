@@ -145,66 +145,109 @@
     else fxAnimating = false;
   }
 
-  // Audio Player + Gain Booster (makes 1s correct clip loud & punchy) + Victory Synth
+  // Audio Player: Web Audio AudioBuffer decoder (instant playback + 5x boost on 1s clip) with HTMLAudio fallback
   let audioCtx = null;
-  let boostWired = false;
-  const clipCorrect = new Audio('sounds/correct.m4a');
-  const clipWrong = new Audio('sounds/wrong.m4a');
-  clipCorrect.preload = 'auto';
-  clipWrong.preload = 'auto';
+  let activeSource = null;
+  const rawAudioBytes = { hit: null, miss: null };
+  const decodedBuffers = { hit: null, miss: null };
+  const fallbackClips = {
+    hit: new Audio('sounds/correct.m4a?v=3'),
+    miss: new Audio('sounds/wrong.m4a?v=3')
+  };
+  fallbackClips.hit.preload = 'auto';
+  fallbackClips.miss.preload = 'auto';
 
-  function ensureAudioCtx() {
+  // Fetch bytes immediately on load (no AudioContext needed yet)
+  (function prefetchAudio() {
+    fetch('sounds/correct.m4a?v=3').then((r) => r.arrayBuffer()).then((b) => { rawAudioBytes.hit = b; }).catch(() => {});
+    fetch('sounds/wrong.m4a?v=3').then((r) => r.arrayBuffer()).then((b) => { rawAudioBytes.miss = b; }).catch(() => {});
+  })();
+
+  function getAudioCtx() {
     if (!audioCtx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
       audioCtx = new Ctx();
     }
-    if (audioCtx.state === 'suspended') audioCtx.resume();
-    if (!boostWired) {
-      boostWired = true;
-      try {
-        const src = audioCtx.createMediaElementSource(clipCorrect);
-        const gainNode = audioCtx.createGain();
-        gainNode.gain.value = 4.2;
-        const limiter = audioCtx.createDynamicsCompressor();
-        limiter.threshold.value = -6;
-        limiter.knee.value = 12;
-        limiter.ratio.value = 12;
-        limiter.attack.value = 0.003;
-        limiter.release.value = 0.15;
-        src.connect(gainNode);
-        gainNode.connect(limiter);
-        limiter.connect(audioCtx.destination);
-      } catch {
-        // Fallback to native audio playback if Web Audio routing is restricted
-      }
-    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
     return audioCtx;
   }
 
-  function stopClips() {
-    [clipCorrect, clipWrong].forEach((a) => {
-      try {
-        a.pause();
-        a.currentTime = 0;
-      } catch {
-        // Ignore
+  async function ensureDecoded(kind) {
+    if (decodedBuffers[kind]) return decodedBuffers[kind];
+    const ctx = getAudioCtx();
+    if (!ctx) return null;
+    try {
+      if (!rawAudioBytes[kind]) {
+        const url = kind === 'hit' ? 'sounds/correct.m4a?v=3' : 'sounds/wrong.m4a?v=3';
+        rawAudioBytes[kind] = await fetch(url).then((r) => r.arrayBuffer());
       }
+      // Clone slice because decodeAudioData detaches the passed ArrayBuffer
+      const copy = rawAudioBytes[kind].slice(0);
+      decodedBuffers[kind] = await ctx.decodeAudioData(copy);
+      return decodedBuffers[kind];
+    } catch {
+      return null;
+    }
+  }
+
+  // Unlock & pre-decode on first pointer/key interaction
+  function warmAudioOnGesture() {
+    getAudioCtx();
+    ensureDecoded('hit');
+    ensureDecoded('miss');
+  }
+  window.addEventListener('pointerdown', warmAudioOnGesture, { once: true });
+  window.addEventListener('keydown', warmAudioOnGesture, { once: true });
+
+  function stopClips() {
+    if (activeSource) {
+      try { activeSource.stop(); } catch {}
+      activeSource = null;
+    }
+    [fallbackClips.hit, fallbackClips.miss].forEach((a) => {
+      try { a.pause(); a.currentTime = 0; } catch {}
     });
+  }
+
+  function playBuffer(buf, gainAmount) {
+    const ctx = getAudioCtx();
+    if (!ctx || !buf) return false;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gainNode = ctx.createGain();
+    gainNode.gain.value = gainAmount;
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -4;
+    limiter.knee.value = 10;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    src.connect(gainNode);
+    gainNode.connect(limiter);
+    limiter.connect(ctx.destination);
+    activeSource = src;
+    src.start(0);
+    return true;
   }
 
   function sfx(type) {
     if (!state.sound) return;
-    ensureAudioCtx();
     if (type === 'hit' || type === 'miss') {
       stopClips();
-      const clip = type === 'hit' ? clipCorrect : clipWrong;
-      clip.volume = 1.0;
-      clip.play().catch(() => {});
+      const gainAmount = type === 'hit' ? 5.0 : 1.15;
+      if (decodedBuffers[type]) {
+        playBuffer(decodedBuffers[type], gainAmount);
+        return;
+      }
+      // Play fallback immediately while decoding in background for next clicks
+      fallbackClips[type].volume = 1.0;
+      fallbackClips[type].play().catch(() => {});
+      ensureDecoded(type);
       return;
     }
     try {
-      const ctx = audioCtx;
+      const ctx = getAudioCtx();
       if (!ctx) return;
       const t = ctx.currentTime;
       const osc = ctx.createOscillator();
